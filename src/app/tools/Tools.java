@@ -1,13 +1,9 @@
-/* Decompiler 285ms, total 1382ms, lines 484 */
 package app.tools;
 
 import java.awt.Component;
 import java.io.File;
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.nio.file.Files;
-import java.nio.file.OpenOption;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -48,8 +44,42 @@ public class Tools {
    public static void setMain(ExMain m) {
       main = m;
    }
-
+   
    public static void getServerProperties() {
+	    try {
+	        File f = new File("C:/Owex/serverProperty.txt");
+	        if (f.exists()) {
+	            String server = Files.readString(f.toPath()).trim();
+	            String[] serverInfo = server.split("&");
+	            
+	            firstUrl = serverInfo[0]; // jdbc:mysql://OPHTA180:3306
+	            url = firstUrl + "/owenexams";
+	            user = serverInfo[1];
+	            psw = serverInfo[2];
+	            clientId = serverInfo[3];
+	            isServer.set(clientId.equals("1"));
+	        } else {
+	            String server = "";
+	            do {
+	                server = JOptionPane.showInputDialog(
+	                    "Give properties: jdbc:mysql://OPHTA180:3306&user&password&pcId"
+	                );
+	            } while (server == null || server.isBlank());
+
+	            File dir = new File("C:/Owex");
+	            if (!dir.exists()) {
+	                dir.mkdirs();
+	            }
+	            Files.writeString(f.toPath(), server.trim());
+	            getServerProperties();
+	        }
+	    } catch (IOException e) {
+	        e.printStackTrace();
+	    }
+	}
+
+
+   /*public static void getServerProperties() {
       try {
          File f = new File("C:/Owex/serverProperty.txt");
          String server;
@@ -141,9 +171,23 @@ public class Tools {
       try {
          InetAddress local = InetAddress.getLocalHost();
          String ip = local.getHostAddress();
-         String usedIp = serverName.split("//")[1];
+         
+         String[] urlParts = serverName.split("//");
+         if (urlParts.length < 2) {
+             System.err.println("Format de serverName invalide : " + serverName);
+             return;
+         }
+         
+         String usedIp = urlParts[1];
+         
          String owexServerIp = usedIp.split(":")[0];
          File fIp = new File(clientIpsPath);
+         
+         if (!fIp.exists()) {
+             System.err.println("Le fichier des IP clients n'existe pas : " + clientIpsPath);
+             return;
+         }
+         
          String allIndexes = Files.readString(fIp.toPath());
          String[] everyIndex;
          String serverIp;
@@ -151,13 +195,15 @@ public class Tools {
          String registeredIp;
          String wantedIndex;
          if (clientId.equals("1")) {
-            isServer.set(false);
+            isServer.set(true);
             System.out.println("Is the server");
+            
             if (!allIndexes.isBlank()) {
                everyIndex = allIndexes.split("&");
                serverIp = everyIndex[0];
                serverSplit = serverIp.split("/");
                registeredIp = serverSplit[0];
+               
                if (!registeredIp.equals(ip)) {
                   wantedIndex = ip + "/" + serverSplit[1] + "/" + serverSplit[2];
                   reconstituteFile(everyIndex, wantedIndex, fIp);
@@ -179,8 +225,9 @@ public class Tools {
                updateUsers(everyIndex, myUsers, myHosts, conn);
             }
          } else {
-            isServer.set(true);
+            isServer.set(false);
             System.out.println("Not the server");
+            
             if (!allIndexes.isBlank()) {
                System.out.println("not blank");
                if (allIndexes.contains("&")) {
@@ -189,6 +236,7 @@ public class Tools {
                   serverIp = everyIndex[0];
                   serverSplit = serverIp.split("/");
                   registeredIp = serverSplit[0];
+                  
                   if (!registeredIp.equals(owexServerIp)) {
                      updateOwex(owexServerIp, registeredIp);
                   }
@@ -198,6 +246,7 @@ public class Tools {
                   String name = wSplit[1];
                   String ipa = wSplit[0];
                   String psw = wSplit[2];
+                  
                   if (name.equals(user)) {
                      System.out.println("Same user");
                      if (ipa.equals(ip)) {
@@ -308,13 +357,14 @@ public class Tools {
          var5.printStackTrace();
       }
 
-   }
+   }*/
 
    public static Connection getConnected() {
       Connection conn = null;
 
       try {
-         conn = DriverManager.getConnection(url, user, psw);
+    	 String furl=url+"?useSSL=false&allowPublicKeyRetrieval=true&connectTimeout=5000&socketTimeout=30000";
+         conn = DriverManager.getConnection(furl, user, psw);
       } catch (SQLException var2) {
          var2.printStackTrace();
       }
@@ -498,6 +548,5 @@ public class Tools {
 	   alert.showAndWait();
 	  
    }
-   
    
 }

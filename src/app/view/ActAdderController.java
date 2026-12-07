@@ -16,7 +16,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.TextField;
 import javafx.stage.Stage;
 
-public class ExamAdderController {
+public class ActAdderController {
    @FXML
    private TextField examName;
    @FXML

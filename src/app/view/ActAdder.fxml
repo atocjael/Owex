@@ -11,7 +11,7 @@
 <?import javafx.scene.layout.RowConstraints?>
 <?import javafx.scene.layout.VBox?>
 
-<VBox prefHeight="250.0" prefWidth="400.0" xmlns="http://javafx.com/javafx/23.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="app.view.ExamAdderController">
+<VBox prefHeight="250.0" prefWidth="400.0" xmlns="http://javafx.com/javafx/23.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="app.view.ActAdderController">
    <children>
       <Label fx:id="task" text="Describe the exam or surgery" />
       <GridPane>
@@ -21,7 +21,7 @@
             <Label text="Price" GridPane.rowIndex="1" />
             <TextField fx:id="examPrice" GridPane.columnIndex="1" GridPane.rowIndex="1" />
             <Button fx:id="save" mnemonicParsing="false" onAction="#saveExam" text="Save" GridPane.halignment="CENTER" GridPane.rowIndex="6" />
-            <Button mnemonicParsing="false" text="Cancel" GridPane.columnIndex="1" GridPane.halignment="CENTER" GridPane.rowIndex="6" />
+            <Button mnemonicParsing="false" onAction="#cancelAdd" text="Cancel" GridPane.columnIndex="1" GridPane.halignment="CENTER" GridPane.rowIndex="6" />
             <Label text="Type" GridPane.rowIndex="2" />
             <ComboBox fx:id="type" maxWidth="1.7976931348623157E308" prefWidth="150.0" GridPane.columnIndex="1" GridPane.rowIndex="2" />
             <CheckBox fx:id="showCheck" mnemonicParsing="false" text="Add on register screen" GridPane.rowIndex="4" />

@@ -15,15 +15,16 @@ import app.model.Drug;
 import app.model.Entry;
 import app.tools.Tools;
 import app.view.ActDeleterController;
+import app.view.ActEditerController;
+import app.view.ActScreenVisibilityController;
 import app.view.AppHomeController;
 import app.view.DataDeleterController;
 import app.view.DrugAdderController;
 import app.view.DrugChoserController;
 import app.view.DrugPrescriberController;
 import app.view.EntryModifierController;
-import app.view.ExamAdderController;
+import app.view.ActAdderController;
 import app.view.ExamChoserController;
-import app.view.ExamRemoverController;
 import app.view.ExamenConclusionController;
 import app.view.FundusController;
 import app.view.LoginScreenController;
@@ -337,9 +338,9 @@ public class ExMain extends Application {
 
    }
 
-   public void showExamAdder() {
+   public void showActAdder() {
       FXMLLoader loader = new FXMLLoader();
-      loader.setLocation(ExMain.class.getResource("view/ExamAdder.fxml"));
+      loader.setLocation(ExMain.class.getResource("view/ActAdder.fxml"));
 
       try {
          VBox box = (VBox)loader.load();
@@ -349,7 +350,7 @@ public class ExMain extends Application {
          stage.setTitle("OwEx - ADD EXAM OR SURGERY");
          stage.initModality(Modality.WINDOW_MODAL);
          stage.initOwner(this.stagePrincipale);
-         ExamAdderController controller = (ExamAdderController)loader.getController();
+         ActAdderController controller = (ActAdderController)loader.getController();
          controller.setStage(stage);
          controller.setMain(this);
          stage.showAndWait();
@@ -556,9 +557,9 @@ public class ExMain extends Application {
 
    }
 
-   public void showExamRemover() {
+   public void showActScreenVisibility() {
       FXMLLoader loader = new FXMLLoader();
-      loader.setLocation(ExMain.class.getResource("view/ExamRemover.fxml"));
+      loader.setLocation(ExMain.class.getResource("view/ActScreenVisibility.fxml"));
 
       try {
          VBox tPane = (VBox)loader.load();
@@ -566,7 +567,7 @@ public class ExMain extends Application {
          Stage stage = new Stage();
          stage.setScene(timeScene);
          stage.initOwner(this.stagePrincipale);
-         ExamRemoverController controller = (ExamRemoverController)loader.getController();
+         ActScreenVisibilityController controller = (ActScreenVisibilityController)loader.getController();
          controller.setMain(this);
          controller.setStage(stage);
          stage.setTitle("Owex-R - Chose exams");
@@ -796,6 +797,29 @@ public void showExamConclusion() {
         var6.printStackTrace();
      }
 	
+}
+
+public void showActEdit() {
+	
+	FXMLLoader loader = new FXMLLoader();
+    loader.setLocation(ExMain.class.getResource("view/ActEditer.fxml"));
+
+    try {
+        VBox hPane = (VBox)loader.load();
+        Scene hScene = new Scene(hPane);
+        Stage stage = new Stage();
+        stage.setScene(hScene);
+        stage.initOwner(this.stagePrincipale);
+        stage.setTitle("Owex-R - Exam & Surgery editer");
+        ActEditerController controller= ( ActEditerController )loader.getController();
+        
+        controller.setMain(this);
+        controller.setStage(stage);
+        
+        stage.showAndWait();
+     } catch (IOException var6) {
+        var6.printStackTrace();
+     }
 }
    
    

@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -19,7 +20,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Comparator;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import com.spire.doc.AutoFitBehaviorType;
@@ -28,6 +33,7 @@ import com.spire.doc.Document;
 import com.spire.doc.FileFormat;
 import com.spire.doc.Section;
 import com.spire.doc.Table;
+import com.spire.doc.TableCell;
 import com.spire.doc.TableRow;
 import com.spire.doc.documents.BreakType;
 import com.spire.doc.documents.HorizontalAlignment;
@@ -448,37 +454,57 @@ public class AppHomeController {
    public void setCentralPane(Node n) {
       this.borderpane.setCenter(n);
    }
-
+   
    public void sumUp() {
-      this.income = 0;
-      this.surgeryIncome = 0;
-      this.surgeryIncomeBySurgeon=0;
-      String per = (new SimpleDateFormat("yyyy-MM")).format(Calendar.getInstance().getTime());
-      this.setUpSumGrid();
-      String currentMonthYear = (new SimpleDateFormat("MM/yyyy")).format(Calendar.getInstance().getTime());
-      this.recap.setText("Sum up for " + currentMonthYear);
-      Connection conn = Tools.getConnected();
+	    this.income = 0;
+	    this.surgeryIncome = 0;
+	    this.surgeryIncomeBySurgeon = 0;
 
-      int j;
-      for(j = 0; j < this.getNonNullExam().size(); ++j) {
-         this.income += this.countExams(conn, (String)this.getNonNullExam().get(j), (Label)this.numberLabels.get(j));
-      }
+	    Date now = Calendar.getInstance().getTime();
+	    String per = new SimpleDateFormat("yyyy-MM").format(now);
+	    String currentMonthYear = new SimpleDateFormat("MM/yyyy").format(now);
 
-      for(j = 0; j < this.getNonNullSurgery().size(); ++j) {
-         List<Label> surLabel = this.numberLabels.subList(this.getNonNullExam().size() + 2, this.numberLabels.size());
-         this.surgeryIncome += this.countSurgeries(conn, (String)this.getNonNullSurgery().get(j), (Label)surLabel.get(j));
-         this.surgeryIncomeBySurgeon+=this.countSurgeriesBySurgeon(conn, (String)this.getNonNullSurgery().get(j),per, this.main.getPseudo());
-      }
+	    this.setUpSumGrid();
+	    
+	    this.recap.setText("Sum up for " + currentMonthYear);
 
-      this.price.setText(String.valueOf(this.income));
-      this.surPrice.setText(String.valueOf(this.surgeryIncome));
-      this.usurPrice.setText(String.valueOf(this.surgeryIncomeBySurgeon));
-      
-      this.giveMonthsCreances(per);
-      this.giveTodayStatics();
-      this.periodeCombo.getSelectionModel().select(0);
-   }
+	    List<String> exams = this.getNonNullExam();
+	    List<String> surgeries = this.getNonNullSurgery();
 
+	    // Fermeture automatique de la connexion grâce au try-with-resources
+	    try (Connection conn = Tools.getConnected()) {
+	        
+	        // 1. Calcul des examens
+	        for (int j = 0; j < exams.size(); j++) {
+	            this.income += this.countExams(conn, exams.get(j), this.numberLabels.get(j));
+	        }
+
+	        // 2. Calcul des chirurgies (on extrait la sous-liste UNE SEULE fois avant la boucle)
+	        List<Label> surLabels = this.numberLabels.subList(exams.size() + 2, this.numberLabels.size());
+	        String currentSurgeon = this.main.getPseudo();
+
+	        for (int j = 0; j < surgeries.size(); j++) {
+	            String surgeryName = surgeries.get(j);
+	            this.surgeryIncome += this.countSurgeries(conn, surgeryName, surLabels.get(j));
+	            this.surgeryIncomeBySurgeon += this.countSurgeriesBySurgeon(conn, surgeryName, per, currentSurgeon);
+	        }
+
+	    } catch (SQLException e) {
+	        e.printStackTrace();
+	    }
+
+	    // 3. Mise à jour de l'interface
+	    this.price.setText(String.valueOf(this.income));
+	    this.surPrice.setText(String.valueOf(this.surgeryIncome));
+	    this.usurPrice.setText(String.valueOf(this.surgeryIncomeBySurgeon));
+
+	    this.giveMonthsCreances(per);
+	    this.giveTodayStatics();
+	    this.periodeCombo.getSelectionModel().select(0);
+	}
+
+
+  
    public void sumUpChosenPeriode(String periode) {
       this.income = 0;
       this.surgeryIncome = 0;
@@ -782,7 +808,7 @@ public class AppHomeController {
          Thread thread = new Thread() {
             public void run() {
                AppHomeController.this.writeDeclarations();
-               AppHomeController.this.createSecondExamsProofs();
+               AppHomeController.this.createExamsProofs();
                Platform.runLater(() -> {
                   AppHomeController.this.removeIndicator("Déclaration de créance créée avec succès");
                });
@@ -897,7 +923,7 @@ public class AppHomeController {
            creance.saveToFile(filename);
            AppHomeController.this.surgeryPath = filename;
            
-           AppHomeController.this.createSurgeryProof(declarants[i]);
+           AppHomeController.this.createSurgeryProofs(declarants[i]);
            
            AppHomeController.this.clearAfterDeclaring();
 	   }
@@ -1081,367 +1107,11 @@ public class AppHomeController {
       return periode;
    }
 
-   public void createExamsProof() {
-      Document doc = new Document();
-      Section section = doc.addSection();
-      Paragraph premier = section.addParagraph();
-      premier.getFormat().setAfterSpacing(20.0F);
-      TextRange titre = premier.appendText("TANGANYIKA HOSPITAL \nSERVICE D'OPHTALMOLOGIE");
-      titre.getCharacterFormat().setBold(true);
-      titre.getCharacterFormat().setBold(true);
-      premier.getFormat().setHorizontalAlignment(HorizontalAlignment.Left);
-      titre.getCharacterFormat().setFontName("Times New Roman");
-      titre.getCharacterFormat().setFontSize(14.0F);
-      Paragraph pDeux = section.addParagraph();
-      pDeux.getFormat().setAfterSpacing(20.0F);
-      TextRange tableTitre = pDeux.appendText("LISTES DES EXAMENS REALISES EN SERVICE D'OPHTALMOLOGIE DU " + this.getPeriode());
-      tableTitre.getCharacterFormat().setBold(true);
-      tableTitre.getCharacterFormat().setUnderlineStyle(UnderlineStyle.Single);
-      pDeux.getFormat().setHorizontalAlignment(HorizontalAlignment.Center);
-      tableTitre.getCharacterFormat().setFontName("Times New Roman");
-      tableTitre.getCharacterFormat().setFontSize(12.0F);
-      Table table = section.addTable(true);
-      System.out.println("Nombre d examens : " + this.examCount);
-      table.resetCells(this.examCount + 2, 6);
-      table.autoFit(AutoFitBehaviorType.Auto_Fit_To_Window);
-      TableRow headerRow = table.getRows().get(0);
-      headerRow.isHeader(true);
-      headerRow.setHeight(20.0F);
-      headerRow.setHeightType(TableRowHeightType.At_Least);
-      String[] pheaders = new String[]{"No", "Examen", "ID du patient", "Date de l'examen", "No de la facture", "Prix"};
-
-      TextRange t;
-      int index;
-      for(index = 0; index < pheaders.length; ++index) {
-         Paragraph pcell = headerRow.getCells().get(index).addParagraph();
-         headerRow.getCells().get(index).getCellFormat().setVerticalAlignment(VerticalAlignment.Middle);
-         headerRow.getCells().get(index).setCellWidthType(CellWidthType.Auto);
-         t = pcell.appendText(pheaders[index]);
-         t.getCharacterFormat().setBold(true);
-         t.getCharacterFormat().setFontName("Times New Roman");
-         t.getCharacterFormat().setFontSize(12.0F);
-      }
-
-      index = 1;
-
-      for(int j = 0; j < this.examsDone.size(); ++j) {
-         ArrayList<ArrayList<String>> examData = this.getOneExamData((String)this.examsDone.get(j), this.main.getOperativePeriode());
-
-         for(int n = 0; n < examData.size(); ++n) {
-            ArrayList<String> oneLine = (ArrayList<String>)examData.get(n);
-            ArrayList<String> part = new ArrayList<String>();
-            part.add(String.valueOf(index));
-            part.add((String)this.examsDone.get(j));
-            part.addAll(oneLine);
-
-            for(int m = 0; m < 6; ++m) {
-               t = table.getRows().get(index).getCells().get(m).addParagraph().appendText((String)part.get(m));
-               table.getRows().get(index).setHeight(20.0F);
-               table.getRows().get(index).setHeightType(TableRowHeightType.At_Least);
-               table.getRows().get(index).getCells().get(m).setCellWidthType(CellWidthType.Auto);
-               t.getCharacterFormat().setFontName("Times New Roman");
-               t.getCharacterFormat().setFontSize(12.0F);
-            }
-
-            ++index;
-         }
-      }
-
-      this.addTotalLineToTable(table, this.examTotalDeclare, this.examCount + 1, 4);
-      String filename = Tools.creerDocument(this.main.getPseudo(), "EXAMS_PROOFS");
-      this.setMargin(doc, 50.0F);
-      doc.saveToFile(filename, FileFormat.Docx_2013);
-   }
-
-   public void createSecondExamsProofs() {
-      ArrayList<String> ids = this.getPatientIdByPeriode(this.main.getOperativePeriode());
-      Document doc = new Document();
-      Section section = doc.addSection();
-      Paragraph premier = section.addParagraph();
-      premier.getFormat().setAfterSpacing(20.0F);
-      TextRange titre = premier.appendText("TANGANYIKA HOSPITAL \nSERVICE D'OPHTALMOLOGIE");
-      titre.getCharacterFormat().setBold(true);
-      titre.getCharacterFormat().setBold(true);
-      premier.getFormat().setHorizontalAlignment(HorizontalAlignment.Left);
-      titre.getCharacterFormat().setFontName("Times New Roman");
-      titre.getCharacterFormat().setFontSize(14.0F);
-      Paragraph pDeux = section.addParagraph();
-      pDeux.getFormat().setAfterSpacing(20.0F);
-      TextRange tableTitre = pDeux.appendText("LISTES DES EXAMENS REALISES EN SERVICE D'OPHTALMOLOGIE DU " + this.getPeriode());
-      tableTitre.getCharacterFormat().setBold(true);
-      tableTitre.getCharacterFormat().setUnderlineStyle(UnderlineStyle.Single);
-      pDeux.getFormat().setHorizontalAlignment(HorizontalAlignment.Center);
-      tableTitre.getCharacterFormat().setFontName("Times New Roman");
-      tableTitre.getCharacterFormat().setFontSize(12.0F);
-      Table table = section.addTable(true);
-      table.resetCells(this.getExamsNumber() + 2, 6);
-      table.autoFit(AutoFitBehaviorType.Auto_Fit_To_Window);
-      TableRow headerRow = table.getRows().get(0);
-      headerRow.isHeader(true);
-      headerRow.setHeight(20.0F);
-      headerRow.setHeightType(TableRowHeightType.At_Least);
-      String[] pheaders = new String[]{"No", "ID du patient", "Examen", "Date de l'examen", "No de la facture", "Prix"};
-
-      TextRange t;
-      int index;
-      for(index = 0; index < pheaders.length; ++index) {
-         Paragraph pcell = headerRow.getCells().get(index).addParagraph();
-         headerRow.getCells().get(index).getCellFormat().setVerticalAlignment(VerticalAlignment.Middle);
-         headerRow.getCells().get(index).setCellWidthType(CellWidthType.Auto);
-         t = pcell.appendText(pheaders[index]);
-         t.getCharacterFormat().setBold(true);
-         t.getCharacterFormat().setFontName("Times New Roman");
-         t.getCharacterFormat().setFontSize(12.0F);
-      }
-
-      index = 1;
-
-      for(int j = 0; j < ids.size(); ++j) {
-         ArrayList<ArrayList<String>> onePatient = this.getOnePatientExams((String)ids.get(j), this.main.getOperativePeriode());
-         int span = onePatient.size();
-         table.applyVerticalMerge(1, index, index - 1 + span);
-
-         for(int m = 0; m < onePatient.size(); ++m) {
-            ArrayList<String> oneExam = (ArrayList<String>)onePatient.get(m);
-            oneExam.add(0, String.valueOf(index));
-            int n;
-            if (m == 0) {
-               for(n = 0; n < oneExam.size() - 1; ++n) {
-                  t = table.getRows().get(index).getCells().get(n).addParagraph().appendText((String)oneExam.get(n));
-                  t.getCharacterFormat().setFontName("Times New Roman");
-                  t.getCharacterFormat().setFontSize(12.0F);
-                  table.getRows().get(index).getCells().get(n).setCellWidthType(CellWidthType.Auto);
-               }
-            } else {
-               for(n = 0; n < oneExam.size() - 1; ++n) {
-                  if (n != 1) {
-                     t = table.getRows().get(index).getCells().get(n).addParagraph().appendText((String)oneExam.get(n));
-                     t.getCharacterFormat().setFontName("Times New Roman");
-                     t.getCharacterFormat().setFontSize(12.0F);
-                     table.getRows().get(index).getCells().get(n).setCellWidthType(CellWidthType.Auto);
-                  }
-               }
-            }
-
-            table.getRows().get(index).setHeight(20.0F);
-            table.getRows().get(index).setHeightType(TableRowHeightType.At_Least);
-            ++index;
-         }
-      }
-
-      this.addTotalLineToTable(table, this.examTotalDeclare, this.getExamsNumber() + 1, 4);
-      String filename = Tools.creerDocument(this.main.getPseudo(), "EXAMS_PROOFS");
-      this.setMargin(doc, 50.0F);
-      doc.saveToFile(filename, FileFormat.Docx_2013);
-   }
-
-   public void createSurgeryProof() {
-      Document doc = new Document();
-      Section section = doc.addSection();
-      section.getPageSetup().setOrientation(PageOrientation.Landscape);
-      Paragraph premier = section.addParagraph();
-      premier.getFormat().setAfterSpacing(20.0F);
-      TextRange titre = premier.appendText("TANGANYIKA HOSPITAL \nSERVICE D'OPHTALMOLOGIE");
-      titre.getCharacterFormat().setBold(true);
-      titre.getCharacterFormat().setBold(true);
-      premier.getFormat().setHorizontalAlignment(HorizontalAlignment.Left);
-      titre.getCharacterFormat().setFontName("Times New Roman");
-      titre.getCharacterFormat().setFontSize(14.0F);
-      Paragraph pDeux = section.addParagraph();
-      pDeux.getFormat().setAfterSpacing(20.0F);
-      TextRange tableTitre = pDeux.appendText("LISTES DES OPERATIONS REALISES EN SERVICE D'OPHTALMOLOGIE DU " + this.getPeriode()+" PAR ");
-      tableTitre.getCharacterFormat().setBold(true);
-      tableTitre.getCharacterFormat().setUnderlineStyle(UnderlineStyle.Single);
-      pDeux.getFormat().setHorizontalAlignment(HorizontalAlignment.Center);
-      tableTitre.getCharacterFormat().setFontName("Times New Roman");
-      tableTitre.getCharacterFormat().setFontSize(12.0F);
-      Table table = section.addTable(true);
-      table.resetCells(this.surgeryBySurgeon + 2, 8);
-      table.autoFit(AutoFitBehaviorType.Auto_Fit_To_Window);
-      TableRow headerRow = table.getRows().get(0);
-      headerRow.isHeader(true);
-      headerRow.setHeight(20.0F);
-      headerRow.setHeightType(TableRowHeightType.At_Least);
-      String[] pheaders = new String[]{"No", "Acte", "ID du patient", "Date", "No Facture", "Consommable", "Prix", "Acte"};
-
-      TextRange t;
-      int index;
-      for(index = 0; index < pheaders.length; ++index) {
-         Paragraph pcell = headerRow.getCells().get(index).addParagraph();
-         headerRow.getCells().get(index).getCellFormat().setVerticalAlignment(VerticalAlignment.Middle);
-         headerRow.getCells().get(index).setCellWidthType(CellWidthType.Auto);
-         t = pcell.appendText(pheaders[index]);
-         t.getCharacterFormat().setBold(true);
-         t.getCharacterFormat().setFontName("Times New Roman");
-         t.getCharacterFormat().setFontSize(12.0F);
-      }
-
-      index = 1;
-
-      int n;
-      for(int j = 0; j < this.surgeriesDoneBySurgeon.size(); ++j) {
-         ArrayList<ArrayList<String>> examData = this.getOneSurgeryData((String)this.surgeriesDoneBySurgeon.get(j), this.main.getOperativePeriode(), this.main.getPseudo());
-
-         for(n = 0; n < examData.size(); ++n) {
-            ArrayList<String> oneLine = (ArrayList<String>)examData.get(n);
-            this.surgeryActeDeclare -= Integer.valueOf((String)oneLine.get(3));
-            ArrayList<String> part = new ArrayList<String>();
-            part.add(String.valueOf(index));
-            part.add((String)this.surgeriesDoneBySurgeon.get(j));
-            part.addAll(oneLine);
-
-            for(int m = 0; m < 8; ++m) {
-               //System.out.println(part.get(m));
-               t = table.getRows().get(index).getCells().get(m).addParagraph().appendText((String)part.get(m));
-               table.getRows().get(index).setHeight(20.0F);
-               table.getRows().get(index).setHeightType(TableRowHeightType.At_Least);
-               table.getRows().get(index).getCells().get(m).setCellWidthType(CellWidthType.Auto);
-               t.getCharacterFormat().setFontName("Times New Roman");
-               t.getCharacterFormat().setFontSize(12.0F);
-            }
-
-            ++index;
-         }
-      }
-
-      this.addTotalLineToTable(table, this.surgeryActeDeclare, this.surgeryBySurgeon + 1, 6);
-      Paragraph pTrois = section.addParagraph();
-      int assIpr = this.surgeryActeDeclare / 2 - 150000;
-      n = assIpr * 15 / 100;
-      int arendre = this.surgeryActeDeclare / 2 - n;
-      this.totalRendu = arendre;
-      this.replaceSomme(this.totalRendu);
-      TextRange t3 = pTrois.appendText("Montant assujeti à l'IPR = (" + this.surgeryActeDeclare + " / 2 ) - 150000 = " + assIpr + "\nMontant de l'IPR= " + assIpr + " * 15 / 100 = " + n + "\nMontant net à payer = (" + this.surgeryActeDeclare + " / 2) - " + n + " = " + arendre);
-      pTrois.getFormat().setBeforeSpacing(20.0F);
-      pTrois.getFormat().setHorizontalAlignment(HorizontalAlignment.Left);
-      t3.getCharacterFormat().setFontName("Times New Roman");
-      t3.getCharacterFormat().setFontSize(12.0F);
-      String filename = Tools.creerDocument(this.main.getPseudo(), "SURGERY_PROOFS");
-      this.setMargin(doc, 25.0F);
-      doc.saveToFile(filename, FileFormat.Docx_2013);
-   }
-   
-   public void createSurgeryProof(String pseudo) {
-	      Document doc = new Document();
-	      Section section = doc.addSection();
-	      section.getPageSetup().setOrientation(PageOrientation.Landscape);
-	      Paragraph premier = section.addParagraph();
-	      premier.getFormat().setAfterSpacing(20.0F);
-	      TextRange titre = premier.appendText("TANGANYIKA HOSPITAL \nSERVICE D'OPHTALMOLOGIE");
-	      titre.getCharacterFormat().setBold(true);
-	      titre.getCharacterFormat().setBold(true);
-	      premier.getFormat().setHorizontalAlignment(HorizontalAlignment.Left);
-	      titre.getCharacterFormat().setFontName("Times New Roman");
-	      titre.getCharacterFormat().setFontSize(14.0F);
-	      Paragraph pDeux = section.addParagraph();
-	      pDeux.getFormat().setAfterSpacing(20.0F);
-	      TextRange tableTitre = pDeux.appendText("LISTES DES OPERATIONS REALISES EN SERVICE D'OPHTALMOLOGIE DU " + this.getPeriode()+" PAR Dr. "+this.getUsersInfo(pseudo)[0].toUpperCase());
-	      tableTitre.getCharacterFormat().setBold(true);
-	      tableTitre.getCharacterFormat().setUnderlineStyle(UnderlineStyle.Single);
-	      pDeux.getFormat().setHorizontalAlignment(HorizontalAlignment.Center);
-	      tableTitre.getCharacterFormat().setFontName("Times New Roman");
-	      tableTitre.getCharacterFormat().setFontSize(12.0F);
-	      Table table = section.addTable(true);
-	      table.resetCells(this.surgeryBySurgeon + 2, 8);
-	      table.autoFit(AutoFitBehaviorType.Auto_Fit_To_Window);
-	      TableRow headerRow = table.getRows().get(0);
-	      headerRow.isHeader(true);
-	      headerRow.setHeight(20.0F);
-	      headerRow.setHeightType(TableRowHeightType.At_Least);
-	      String[] pheaders = new String[]{"No", "Acte", "ID du patient", "Date", "No Facture", "Consommable", "Prix", "Acte"};
-
-	      TextRange t;
-	      int index;
-	      for(index = 0; index < pheaders.length; ++index) {
-	         Paragraph pcell = headerRow.getCells().get(index).addParagraph();
-	         headerRow.getCells().get(index).getCellFormat().setVerticalAlignment(VerticalAlignment.Middle);
-	         headerRow.getCells().get(index).setCellWidthType(CellWidthType.Auto);
-	         t = pcell.appendText(pheaders[index]);
-	         t.getCharacterFormat().setBold(true);
-	         t.getCharacterFormat().setFontName("Times New Roman");
-	         t.getCharacterFormat().setFontSize(12.0F);
-	      }
-
-	      index = 1;
-
-	      int n;
-	      for(int j = 0; j < this.surgeriesDoneBySurgeon.size(); ++j) {
-	         ArrayList<ArrayList<String>> examData = this.getOneSurgeryData((String)this.surgeriesDoneBySurgeon.get(j), this.main.getOperativePeriode(), pseudo);
-
-	         for(n = 0; n < examData.size(); ++n) {
-	            ArrayList<String> oneLine = (ArrayList<String>)examData.get(n);
-	            this.surgeryActeDeclare -= Integer.valueOf((String)oneLine.get(3));
-	            ArrayList<String> part = new ArrayList<String>();
-	            part.add(String.valueOf(index));
-	            part.add((String)this.surgeriesDoneBySurgeon.get(j));
-	            part.addAll(oneLine);
-
-	            for(int m = 0; m < 8; ++m) {
-	               //System.out.println(part.get(m));
-	               t = table.getRows().get(index).getCells().get(m).addParagraph().appendText((String)part.get(m));
-	               table.getRows().get(index).setHeight(20.0F);
-	               table.getRows().get(index).setHeightType(TableRowHeightType.At_Least);
-	               table.getRows().get(index).getCells().get(m).setCellWidthType(CellWidthType.Auto);
-	               t.getCharacterFormat().setFontName("Times New Roman");
-	               t.getCharacterFormat().setFontSize(12.0F);
-	            }
-
-	            ++index;
-	         }
-	      }
-
-	      this.addTotalLineToTable(table, this.surgeryActeDeclare, this.surgeryBySurgeon + 1, 6);
-	      Paragraph pTrois = section.addParagraph();
-	      int assIpr = this.surgeryActeDeclare / 2 - 150000;
-	      
-	      boolean ipr=false;
-	      
-	      if(assIpr>0) {
-	    	  n = assIpr * 15 / 100;
-	    	  ipr=true;
-	      }else {
-	    	  n = 0;
-	      }
-	      
-	      int arendre = this.surgeryActeDeclare / 2 - n;
-	      this.totalRendu = arendre;
-	      this.replaceSomme(this.totalRendu);
-	      
-	      if(ipr) {
-	    	  TextRange t3 = pTrois.appendText("Montant assujeti à l'IPR = (" + this.surgeryActeDeclare + " / 2 ) - 150000 = " + assIpr + "\nMontant de l'IPR= " + assIpr + " * 15 / 100 = " + n + "\nMontant net à payer = (" + this.surgeryActeDeclare + " / 2) - " + n + " = " + arendre);
-	    	  t3.getCharacterFormat().setFontName("Times New Roman");
-		      t3.getCharacterFormat().setFontSize(12.0F);
-	      }else {
-	    	  TextRange t3 = pTrois.appendText("Montant assujeti à l'IPR = (" + this.surgeryActeDeclare + " / 2 ) - 150000 = " + assIpr + "\nMontant de l'IPR= "+ n + "\nMontant net à payer = (" + this.surgeryActeDeclare + " / 2) - " + n + " = " + arendre);
-	    	  t3.getCharacterFormat().setFontName("Times New Roman");
-		      t3.getCharacterFormat().setFontSize(12.0F);
-	      }
-	      
-	      pTrois.getFormat().setBeforeSpacing(20.0F);
-	      pTrois.getFormat().setHorizontalAlignment(HorizontalAlignment.Left);
-	      
-	      String filename = Tools.creerDocument(pseudo, "SURGERY_PROOFS");
-	      this.setMargin(doc, 25.0F);
-	      doc.saveToFile(filename, FileFormat.Docx_2013);
-	   }
-   
-   
-   
-
+  
    public int calculateSurgeryIncome(String periode) {
       int inc = 0;
-      //int argentNet = Integer.valueOf(this.surPrice.getText());
       int arN=this.surgeryIncomeBySurgeon;
       int assIpr;
-      /*for(assIpr = 0; assIpr < this.periodeSurgeriesDone.size(); ++assIpr) {
-         ArrayList<ArrayList<String>> examData = this.getOneSurgeryData((String)this.periodeSurgeriesDone.get(assIpr), periode);
-
-         for(int n = 0; n < examData.size(); ++n) {
-            ArrayList<String> oneLine = (ArrayList<String>)examData.get(n);
-            argentNet -= Integer.valueOf((String)oneLine.get(3));
-         }
-      }*/
-      
       for(assIpr = 0; assIpr < this.surgeriesDoneBySurgeon.size(); ++assIpr) {
           ArrayList<ArrayList<String>> examData = this.getOneSurgeryData((String)this.surgeriesDoneBySurgeon.get(assIpr), periode, this.main.getPseudo());
 
@@ -1557,7 +1227,7 @@ public class AppHomeController {
 
    @FXML
    public void newSurgeryExam() {
-      this.main.showExamAdder();
+      this.main.showActAdder();
    }
 
    @FXML
@@ -1571,8 +1241,8 @@ public class AppHomeController {
    }
 
    @FXML
-   public void removeExamsFromScreen() {
-      this.main.showExamRemover();
+   public void showActScreenVisibility() {
+      this.main.showActScreenVisibility();
    }
 
    public void logOut() {
@@ -1815,7 +1485,7 @@ public class AppHomeController {
             for(j = 0; j < headers.length; ++j) {
                Paragraph pcell = headerRow.getCells().get(j).addParagraph();
                headerRow.getCells().get(j).getCellFormat().setVerticalAlignment(VerticalAlignment.Middle);
-               headerRow.getCells().get(j).setCellWidthType(CellWidthType.Auto);
+               headerRow.getCells().get(j).setCellWidth(0,CellWidthType.Auto);
                t = pcell.appendText(headers[j]);
                t.getCharacterFormat().setBold(true);
                t.getCharacterFormat().setFontName("Times New Roman");
@@ -1829,7 +1499,7 @@ public class AppHomeController {
                   t = table.getRows().get(j + 1).getCells().get(m).addParagraph().appendText(entry[m]);
                   table.getRows().get(j + 1).setHeight(20.0F);
                   table.getRows().get(j + 1).setHeightType(TableRowHeightType.At_Least);
-                  table.getRows().get(j + 1).getCells().get(m).setCellWidthType(CellWidthType.Auto);
+                  table.getRows().get(j + 1).getCells().get(m).setCellWidth(0,CellWidthType.Auto);
                   t.getCharacterFormat().setFontName("Times New Roman");
                   t.getCharacterFormat().setFontSize(12.0F);
                }
@@ -1869,14 +1539,14 @@ public class AppHomeController {
 
    public void addTotalLineToTable(Table table, int totalEx, int rowIndex, int span) {
       TextRange t = table.getRows().get(rowIndex).getCells().get(0).addParagraph().appendText("TOTAL");
-      table.getRows().get(rowIndex).getCells().get(0).setCellWidthType(CellWidthType.Auto);
+      table.getRows().get(rowIndex).getCells().get(0).setCellWidth(0,CellWidthType.Auto);
       table.applyHorizontalMerge(rowIndex, 0, span);
       table.getRows().get(rowIndex).setHeight(20.0F);
       table.getRows().get(rowIndex).setHeightType(TableRowHeightType.At_Least);
       t.getCharacterFormat().setFontName("Times New Roman");
       t.getCharacterFormat().setFontSize(12.0F);
       t = table.getRows().get(rowIndex).getCells().get(span + 1).addParagraph().appendText(String.valueOf(totalEx));
-      table.getRows().get(rowIndex).getCells().get(span + 1).setCellWidthType(CellWidthType.Auto);
+      table.getRows().get(rowIndex).getCells().get(span + 1).setCellWidth(0,CellWidthType.Auto);
    }
 
    @FXML
@@ -1918,23 +1588,29 @@ public class AppHomeController {
    }
 
    public ArrayList<String> getPatientIdByPeriode(String date, boolean b) {
-      ArrayList<String> patientIds = new ArrayList<String>();
-      Connection conn = Tools.getConnected();
-      String sql = "SELECT DISTINCT patientId FROM register WHERE monthYear='" + date + "' AND exams <> ''";
+	    ArrayList<String> patientIds = new ArrayList<String>();
+	    Connection conn = Tools.getConnected();
+	    
+	    // GROUP BY ensures each patientId appears only once
+	    // MIN(...) sorts by their earliest exam day in that month
+	    String sql = "SELECT patientId FROM register " +
+	                 "WHERE monthYear = ? AND exams <> '' " +
+	                 "GROUP BY patientId " +
+	                 "ORDER BY MIN(CAST(SUBSTRING_INDEX(date, '/', 1) AS UNSIGNED)) ASC";
+	                 
+	    try {
+	        PreparedStatement pstm = conn.prepareStatement(sql);
+	        pstm.setString(1, date);
+	        ResultSet rst = pstm.executeQuery();
+	        while (rst.next()) {
+	            patientIds.add(rst.getString("patientId"));
+	        }
+	    } catch (SQLException e) {
+	        e.printStackTrace();
+	    }
+	    return patientIds;
+	}
 
-      try {
-         Statement stm = conn.createStatement();
-         ResultSet rst = stm.executeQuery(sql);
-
-         while(rst.next()) {
-            patientIds.add(rst.getString("patientId"));
-         }
-      } catch (SQLException var8) {
-         var8.printStackTrace();
-      }
-
-      return patientIds;
-   }
 
    public ArrayList<ArrayList<String>> getOnePatientExams(String id, String date) {
       ArrayList<ArrayList<String>> patientExams = new ArrayList<ArrayList<String>>();
@@ -1975,7 +1651,7 @@ public class AppHomeController {
 
    public int getExamsNumber() {
       int examNumber = 0;
-      ArrayList<String> ids = this.getPatientIdByPeriode(this.main.getOperativePeriode());
+      ArrayList<String> ids = this.getPatientIdByPeriode(this.main.getOperativePeriode(), true);
 
       for(int i = 0; i < ids.size(); ++i) {
          ArrayList<ArrayList<String>> onePatient = this.getOnePatientExams((String)ids.get(i), this.main.getOperativePeriode());
@@ -2375,7 +2051,7 @@ public class AppHomeController {
       for(index = 0; index < headers.length; ++index) {
          Paragraph pcell = headerRow.getCells().get(index).addParagraph();
          headerRow.getCells().get(index).getCellFormat().setVerticalAlignment(VerticalAlignment.Middle);
-         headerRow.getCells().get(index).setCellWidthType(CellWidthType.Auto);
+         headerRow.getCells().get(index).setCellWidth(0,CellWidthType.Auto);
          t = pcell.appendText(headers[index]);
          t.getCharacterFormat().setBold(true);
          t.getCharacterFormat().setFontName("Times New Roman");
@@ -2392,7 +2068,7 @@ public class AppHomeController {
             t = table.getRows().get(j + 1).getCells().get(m).addParagraph().appendText((String)entry.get(m));
             table.getRows().get(j + 1).setHeight(20.0F);
             table.getRows().get(j + 1).setHeightType(TableRowHeightType.At_Least);
-            table.getRows().get(j + 1).getCells().get(m).setCellWidthType(CellWidthType.Auto);
+            table.getRows().get(j + 1).getCells().get(m).setCellWidth(0,CellWidthType.Auto);
             t.getCharacterFormat().setFontName("Times New Roman");
             t.getCharacterFormat().setFontSize(12.0F);
          }
@@ -2424,4 +2100,315 @@ public class AppHomeController {
 	   }
 	   return id;
    }
+   
+   public void createExamsProofs() {
+	    String periode = this.main.getOperativePeriode();
+	    
+	    // 1. Load all exam prices once into memory (1 query)
+	    Map<String, Integer> examPrices = new HashMap<>();
+	    // 2. Fetch and group all patient exams in chronological order (1 query)
+	    Map<String, ArrayList<ArrayList<String>>> groupedExams = new LinkedHashMap<>();
+	    int totalRows = 0;
+
+	    String priceSql = "SELECT exam, price FROM exams";
+	    String registerSql = "SELECT patientID, exams, date, nofacture FROM register " +
+	                         "WHERE monthYear = ? AND exams <> '' " +
+	                         "ORDER BY CAST(SUBSTRING_INDEX(date, '/', 1) AS UNSIGNED) ASC";
+
+	    try (Connection conn = Tools.getConnected()) {
+	        // Load prices
+	        try (Statement stm = conn.createStatement();
+	             ResultSet rst = stm.executeQuery(priceSql)) {
+	            while (rst.next()) {
+	                examPrices.put(rst.getString("exam").trim(), rst.getInt("price"));
+	            }
+	        }
+
+	        // Load and group patient exams (LinkedHashMap preserves first-visit order)
+	        try (PreparedStatement pstm = conn.prepareStatement(registerSql)) {
+	            pstm.setString(1, periode);
+	            try (ResultSet rst = pstm.executeQuery()) {
+	                while (rst.next()) {
+	                    String id = rst.getString("patientID");
+	                    String exams = rst.getString("exams");
+	                    if (exams == null || exams.trim().isEmpty()) continue;
+
+	                    String examDate = rst.getString("date"); // change to "date" if needed
+	                    String noFacture = rst.getString("nofacture");
+	                    
+	                    String[] examSplit = exams.split("/");
+
+	                    groupedExams.putIfAbsent(id, new ArrayList<>());
+
+	                    for (String rawExam : examSplit) {
+	                        String examName = rawExam.trim();
+	                        int price = examPrices.getOrDefault(examName, 0);
+
+	                        ArrayList<String> oneExam = new ArrayList<>();
+	                        oneExam.add(id);
+	                        oneExam.add(examName);
+	                        oneExam.add(examDate);
+	                        oneExam.add(noFacture);
+	                        oneExam.add(String.valueOf(price));
+	                        oneExam.add(String.valueOf(examSplit.length));
+
+	                        groupedExams.get(id).add(oneExam);
+	                        totalRows++;
+	                    }
+	                }
+	            }
+	        }
+	    } catch (SQLException e) {
+	        e.printStackTrace();
+	    }
+
+	    // 3. Build the Word Document using totalRows directly
+	    Document doc = new Document();
+	    Section section = doc.addSection();
+
+	    Paragraph premier = section.addParagraph();
+	    premier.getFormat().setAfterSpacing(20.0F);
+	    premier.getFormat().setHorizontalAlignment(HorizontalAlignment.Left);
+	    TextRange titre = premier.appendText("TANGANYIKA HOSPITAL \nSERVICE D'OPHTALMOLOGIE");
+	    titre.getCharacterFormat().setBold(true);
+	    titre.getCharacterFormat().setFontName("Times New Roman");
+	    titre.getCharacterFormat().setFontSize(14.0F);
+
+	    Paragraph pDeux = section.addParagraph();
+	    pDeux.getFormat().setAfterSpacing(20.0F);
+	    pDeux.getFormat().setHorizontalAlignment(HorizontalAlignment.Center);
+	    TextRange tableTitre = pDeux.appendText("LISTES DES EXAMENS REALISES EN SERVICE D'OPHTALMOLOGIE DU " + this.getPeriode());
+	    tableTitre.getCharacterFormat().setBold(true);
+	    tableTitre.getCharacterFormat().setUnderlineStyle(UnderlineStyle.Single);
+	    tableTitre.getCharacterFormat().setFontName("Times New Roman");
+	    tableTitre.getCharacterFormat().setFontSize(12.0F);
+
+	    Table table = section.addTable(true);
+	    table.resetCells(totalRows + 2, 6);
+	    table.autoFit(AutoFitBehaviorType.Auto_Fit_To_Window);
+
+	    TableRow headerRow = table.getRows().get(0);
+	    headerRow.isHeader(true);
+	    headerRow.setHeight(20.0F);
+	    headerRow.setHeightType(TableRowHeightType.At_Least);
+	    String[] pheaders = new String[]{"No", "ID du patient", "Examen", "Date de l'examen", "No de la facture", "Prix"};
+
+	    for (int i = 0; i < pheaders.length; ++i) {
+	        Paragraph pcell = headerRow.getCells().get(i).addParagraph();
+	        headerRow.getCells().get(i).getCellFormat().setVerticalAlignment(VerticalAlignment.Middle);
+	        headerRow.getCells().get(i).setCellWidth(0,CellWidthType.Auto);
+	        TextRange t = pcell.appendText(pheaders[i]);
+	        t.getCharacterFormat().setBold(true);
+	        t.getCharacterFormat().setFontName("Times New Roman");
+	        t.getCharacterFormat().setFontSize(12.0F);
+	    }
+
+	    int index = 1;
+	    
+	    for (ArrayList<ArrayList<String>> onePatient : groupedExams.values()) {
+	        int span = onePatient.size();
+	        if (span > 1) {
+	            table.applyVerticalMerge(1, index, index - 1 + span);
+	        }
+
+	        for (int m = 0; m < span; ++m) {
+	            ArrayList<String> oneExam = onePatient.get(m);
+	            oneExam.add(0, String.valueOf(index));
+
+	            TableRow currentRow = table.getRows().get(index);
+	            for (int n = 0; n < oneExam.size()-1; ++n) {
+	                if (m == 0 || n != 1) {
+	                    TableCell cell = currentRow.getCells().get(n);
+	                    TextRange t = cell.addParagraph().appendText(oneExam.get(n));
+	                    t.getCharacterFormat().setFontName("Times New Roman");
+	                    t.getCharacterFormat().setFontSize(12.0F);
+	                    cell.setCellWidth(0, CellWidthType.Auto);
+	                }
+	            }
+
+	            currentRow.setHeight(20.0F);
+	            currentRow.setHeightType(TableRowHeightType.At_Least);
+	            ++index;
+	        }
+
+	    }
+
+	    this.addTotalLineToTable(table, this.examTotalDeclare, totalRows + 1, 4);
+	    String filename = Tools.creerDocument(this.main.getPseudo(), "EXAMS_PROOFS");
+	    this.setMargin(doc, 50.0F);
+	    doc.saveToFile(filename, FileFormat.Docx_2013);
+	}
+   
+   public void createSurgeryProofs(String pseudo) {
+	    String periode = this.main.getOperativePeriode();
+
+	    // 1. Charger tous les prix des chirurgies en mémoire (1 requête)
+	    Map<String, Integer> surgeryPrices = new HashMap<>();
+	    // Liste ordonnée des lignes du tableau + total net des actes
+	    ArrayList<ArrayList<String>> allRows = new ArrayList<>();
+	    int acteNetTotal = 0;
+
+	    String priceSql = "SELECT surgery, price FROM surgeries";
+	    String registerSql = "SELECT patientID, `date`, nofacture, surgery, consommable FROM register " +
+	                         "WHERE monthYear = ? AND doctor = ? AND surgery IS NOT NULL AND surgery <> '' " +
+	                         "ORDER BY CAST(SUBSTRING_INDEX(`date`, '/', 1) AS UNSIGNED) ASC";
+
+	    try (Connection conn = Tools.getConnected()) {
+	        // Charger les tarifs
+	        try (Statement stm = conn.createStatement();
+	             ResultSet rst = stm.executeQuery(priceSql)) {
+	            while (rst.next()) {
+	                surgeryPrices.put(rst.getString("surgery").trim(), rst.getInt("price"));
+	            }
+	        }
+
+	        // Charger les opérations du chirurgien
+	        try (PreparedStatement pstm = conn.prepareStatement(registerSql)) {
+	            pstm.setString(1, periode);
+	            pstm.setString(2, pseudo);
+
+	            try (ResultSet rst = pstm.executeQuery()) {
+	                while (rst.next()) {
+	                    String surgery = rst.getString("surgery");
+	                    if (surgery == null || surgery.trim().isEmpty()) continue;
+
+	                    String patientId = rst.getString("patientID");
+	                    String examDate = rst.getString("date");
+	                    String noFacture = rst.getString("nofacture");
+	                    String consommable = rst.getString("consommable");
+
+	                    String[] surSplit = surgery.split("/");
+	                    String[] consSplit = (consommable != null && !consommable.isBlank())
+	                            ? consommable.split("/")
+	                            : new String[0];
+
+	                    for (int i = 0; i < surSplit.length; i++) {
+	                        String actName = surSplit[i].trim();
+	                        if (actName.isEmpty()) continue;
+
+	                        int unitPrice = surgeryPrices.getOrDefault(actName, 0);
+	                        int consValue = 0;
+	                        
+	                        if (i < consSplit.length && !consSplit[i].trim().isEmpty()) {
+	                            consValue = Integer.parseInt(consSplit[i].trim());
+	                        }
+
+	                        int acteNet = unitPrice - consValue;
+	                        acteNetTotal += acteNet;
+
+	                        ArrayList<String> row = new ArrayList<>();
+	                        row.add(actName);
+	                        row.add(patientId);
+	                        row.add(examDate);
+	                        row.add(noFacture);
+	                        row.add(String.valueOf(consValue));
+	                        row.add(String.valueOf(unitPrice));
+	                        row.add(String.valueOf(acteNet));
+
+	                        allRows.add(row);
+	                    }
+	                }
+	            }
+	        }
+	    } catch (SQLException e) {
+	        e.printStackTrace();
+	    }
+
+	    // 2. Construire le document Word avec le nombre EXACT de lignes (allRows.size())
+	    Document doc = new Document();
+	    Section section = doc.addSection();
+	    section.getPageSetup().setOrientation(PageOrientation.Landscape);
+
+	    Paragraph premier = section.addParagraph();
+	    premier.getFormat().setAfterSpacing(20.0F);
+	    premier.getFormat().setHorizontalAlignment(HorizontalAlignment.Left);
+	    TextRange titre = premier.appendText("TANGANYIKA HOSPITAL \nSERVICE D'OPHTALMOLOGIE");
+	    titre.getCharacterFormat().setBold(true);
+	    titre.getCharacterFormat().setFontName("Times New Roman");
+	    titre.getCharacterFormat().setFontSize(14.0F);
+
+	    Paragraph pDeux = section.addParagraph();
+	    pDeux.getFormat().setAfterSpacing(20.0F);
+	    pDeux.getFormat().setHorizontalAlignment(HorizontalAlignment.Center);
+	    TextRange tableTitre = pDeux.appendText("LISTES DES OPERATIONS REALISES EN SERVICE D'OPHTALMOLOGIE DU "
+	            + this.getPeriode() + " PAR Dr. " + this.getUsersInfo(pseudo)[0].toUpperCase());
+	    tableTitre.getCharacterFormat().setBold(true);
+	    tableTitre.getCharacterFormat().setUnderlineStyle(UnderlineStyle.Single);
+	    tableTitre.getCharacterFormat().setFontName("Times New Roman");
+	    tableTitre.getCharacterFormat().setFontSize(12.0F);
+
+	    Table table = section.addTable(true);
+	    table.resetCells(allRows.size() + 2, 8);
+	    table.autoFit(AutoFitBehaviorType.Auto_Fit_To_Window);
+
+	    TableRow headerRow = table.getRows().get(0);
+	    headerRow.isHeader(true);
+	    headerRow.setHeight(20.0F);
+	    headerRow.setHeightType(TableRowHeightType.At_Least);
+	    String[] pheaders = new String[]{"No", "Acte", "ID du patient", "Date", "No Facture", "Consommable", "Prix", "Acte"};
+
+	    for (int i = 0; i < pheaders.length; ++i) {
+	        TableCell cell = headerRow.getCells().get(i);
+	        cell.getCellFormat().setVerticalAlignment(VerticalAlignment.Middle);
+	        cell.setCellWidth(0, CellWidthType.Auto);
+	        TextRange t = cell.addParagraph().appendText(pheaders[i]);
+	        t.getCharacterFormat().setBold(true);
+	        t.getCharacterFormat().setFontName("Times New Roman");
+	        t.getCharacterFormat().setFontSize(12.0F);
+	    }
+
+	    int index = 1;
+	    for (ArrayList<String> oneLine : allRows) {
+	        oneLine.add(0, String.valueOf(index)); // Colonne "No"
+
+	        TableRow row = table.getRows().get(index);
+	        row.setHeight(20.0F);
+	        row.setHeightType(TableRowHeightType.At_Least);
+
+	        for (int m = 0; m < 8; ++m) {
+	            TableCell cell = row.getCells().get(m);
+	            cell.setCellWidth(0, CellWidthType.Auto);
+	            TextRange t = cell.addParagraph().appendText(oneLine.get(m));
+	            t.getCharacterFormat().setFontName("Times New Roman");
+	            t.getCharacterFormat().setFontSize(12.0F);
+	        }
+	        ++index;
+	    }
+
+	    this.addTotalLineToTable(table, acteNetTotal, allRows.size() + 1, 6);
+
+	    // 3. Calcul IPR et montant net à rendre
+	    int assIpr = (acteNetTotal / 2) - 150000;
+	    int montantIpr = (assIpr > 0) ? (assIpr * 15 / 100) : 0;
+	    int arendre = (acteNetTotal / 2) - montantIpr;
+
+	    this.totalRendu = arendre;
+	    this.replaceSomme(this.totalRendu);
+
+	    String detailIpr = (assIpr > 0)
+	            ? "Montant de l'IPR= " + assIpr + " * 15 / 100 = " + montantIpr
+	            : "Montant de l'IPR= 0";
+
+	    Paragraph pTrois = section.addParagraph();
+	    pTrois.getFormat().setBeforeSpacing(20.0F);
+	    pTrois.getFormat().setHorizontalAlignment(HorizontalAlignment.Left);
+	    TextRange t3 = pTrois.appendText(
+	            "Montant assujeti à l'IPR = (" + acteNetTotal + " / 2 ) - 150000 = " + assIpr + "\n"
+	            + detailIpr + "\n"
+	            + "Montant net à payer = (" + acteNetTotal + " / 2) - " + montantIpr + " = " + arendre
+	    );
+	    t3.getCharacterFormat().setFontName("Times New Roman");
+	    t3.getCharacterFormat().setFontSize(12.0F);
+
+	    String filename = Tools.creerDocument(pseudo, "SURGERY_PROOFS");
+	    this.setMargin(doc, 25.0F);
+	    doc.saveToFile(filename, FileFormat.Docx_2013);
+	}
+   
+   @FXML
+   public void showActEdit() {
+	   this.main.showActEdit();
+   }
+
+
 }

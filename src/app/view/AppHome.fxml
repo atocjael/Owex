@@ -19,7 +19,7 @@
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 
-<StackPane maxHeight="1.7976931348623157E308" maxWidth="1.7976931348623157E308" minHeight="-Infinity" minWidth="-Infinity" xmlns="http://javafx.com/javafx/25" xmlns:fx="http://javafx.com/fxml/1" fx:controller="app.view.AppHomeController">
+<StackPane maxHeight="1.7976931348623157E308" maxWidth="1.7976931348623157E308" minHeight="-Infinity" minWidth="-Infinity" xmlns="http://javafx.com/javafx/23.0.1" xmlns:fx="http://javafx.com/fxml/1" fx:controller="app.view.AppHomeController">
    <children>
       <VBox maxHeight="1.7976931348623157E308">
          <children>
@@ -33,11 +33,10 @@
                   </Menu>
                   <Menu fx:id="acts" mnemonicParsing="false" text="Acts">
                      <items>
-                        <MenuItem mnemonicParsing="false" onAction="#newSurgeryExam" text="Add to server             " />
-                        <MenuItem mnemonicParsing="false" onAction="#deleteAct" text="Delete from server            " />
-                        <MenuItem mnemonicParsing="false" onAction="#showExamsOnscreen" text="Add to screen" />
-                        <MenuItem mnemonicParsing="false" onAction="#removeExamsFromScreen" text="Remove from screen" />
-                        <MenuItem mnemonicParsing="false" text="Edit" />
+                        <MenuItem mnemonicParsing="false" onAction="#newSurgeryExam" text="Add           " />
+                        <MenuItem mnemonicParsing="false" onAction="#showActEdit" text="Edit" />
+                        <MenuItem mnemonicParsing="false" onAction="#deleteAct" text="Delete        " />
+                        <MenuItem mnemonicParsing="false" onAction="#showActScreenVisibility" text="Show/Hide" />
                      </items>
                   </Menu>
                   <Menu fx:id="rapports" mnemonicParsing="false" text="Rapports">

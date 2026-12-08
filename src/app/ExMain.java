@@ -194,6 +194,10 @@ public class ExMain extends Application {
    public FundusController getFundusController() {
 	   return this.fundusController;
    }
+   
+   public void setCreancesPath(String str) {
+	   this.creancesPath=str;
+   }
 
    public void init() {
       this.notifyPreloader(new ProgressNotification(0.0D));
@@ -202,7 +206,7 @@ public class ExMain extends Application {
       this.notifyPreloader(new ProgressNotification(0.5D));
       Tools.prepareTables();
       this.notifyPreloader(new ProgressNotification(0.8D));
-      this.creerDossier();
+      //this.creerDossier();
    }
 
    public void smsFxml() throws IOException {
@@ -250,7 +254,7 @@ public class ExMain extends Application {
 
    }
 
-   public void creerDossier() {
+   /*public void creerDossier() {
       String var10002 = System.getProperty("user.home");
       File dossier = new File(var10002 + File.separator + "Desktop" + File.separator + "CREANCES");
       if (!dossier.exists()) {
@@ -258,10 +262,11 @@ public class ExMain extends Application {
       }
 
       this.creancesPath = dossier.getAbsolutePath();
-   }
+   }*/
 
    public void start(Stage primaryStage) {
       Tools.setMain(this);
+      this.setCreancesPath(Tools.getCreancesFolder());
       FXMLLoader loader = new FXMLLoader();
       loader.setLocation(ExMain.class.getResource("view/AppHome.fxml"));
 

@@ -22,9 +22,11 @@ import java.util.Calendar;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import com.spire.doc.AutoFitBehaviorType;
@@ -853,7 +855,7 @@ public class AppHomeController {
             var15.printStackTrace();
          }
 
-         String filename = Tools.creerDocument(declarants[i], "EXAMS");
+         String filename = Tools.createDocumentFileName(declarants[i], "EXAMS");
          Document creance = new Document();
          InputStream creanceEx = ExMain.class.getResourceAsStream("sources/creance_ex.docx");
          creance.loadFromStream(creanceEx, FileFormat.Docx_2013);
@@ -911,7 +913,7 @@ public class AppHomeController {
               var9.printStackTrace();
            }
 
-           String filename = Tools.creerDocument(declarants[i], "SURGERIES");
+           String filename = Tools.createDocumentFileName(declarants[i], "SURGERIES");
            Document creance = new Document();
            InputStream creanceEx = ExMain.class.getResourceAsStream("sources/creances_sur.docx");
            creance.loadFromStream(creanceEx, FileFormat.Docx_2013);
@@ -1505,7 +1507,7 @@ public class AppHomeController {
                }
             }
 
-            String filename = Tools.creerDocument(this.main.getPseudo(), "RAPPORTS");
+            String filename = Tools.createDocumentFileName(this.main.getPseudo(), "RAPPORTS");
             this.setMargin(doc, 50.0F);
             doc.saveToFile(filename, FileFormat.Docx_2013);
             Tools.showEphemereText("Rapport créée avec succès");
@@ -1797,7 +1799,7 @@ public class AppHomeController {
 	 	            ArrayList<ArrayList<String>> notF = AppHomeController.this.verifyIfRegistered(textSplit, dateSplit, AppHomeController.this.main.getOperativePeriode());
 	 	                  
 	 	            if (notF.size() > 0) {
-	 	               String filename = Tools.creerDocument(AppHomeController.this.main.getPseudo(), "RAPPORTS", "notfoundids");
+	 	               String filename = Tools.createDocumentFileName(AppHomeController.this.main.getPseudo(), "RAPPORTS", "notfoundids");
 	 	                     
 	 	               Document doc = new Document();
 	 	               Section section = doc.addSection();
@@ -1832,39 +1834,50 @@ public class AppHomeController {
 	 	      thread.start();
 	      }
 	}
-
+   
    public ArrayList<ArrayList<String>> verifyIfRegistered(String[] ids, String[] dates, String date) {
-      ArrayList<ArrayList<String>> notFoundIds = new ArrayList<ArrayList<String>>();
-      ArrayList<String> nfIds= new ArrayList<String>();
-      
-      Connection conn = Tools.getConnected();
+	    ArrayList<ArrayList<String>> notFoundIds = new ArrayList<>();
+	    
+	    if (ids == null || dates == null || ids.length == 0) {
+	        return notFoundIds;
+	    }
 
-      for(int i = 0; i < ids.length; ++i) {
-         String sql = "SELECT COUNT(id) as totalId from register WHERE patientId='" + ids[i] + "' AND monthYear='" + date + "'";
+	    Set<String> seenNotFoundIds = new HashSet<>();
+	    int longestIdLength = this.getLongestIdLength(ids);
+	    String sql = "SELECT 1 FROM register WHERE patientId = ? AND monthYear = ? LIMIT 1";
 
-         try {
-            Statement stm = conn.createStatement();
-            ResultSet rst = stm.executeQuery(sql);
-            rst.next();
-            int idNumber = rst.getInt("totalId");
-            if (idNumber == 0) {
-            	if(!nfIds.contains(ids[i])) {
-            		ArrayList<String> entree = new ArrayList<String>();
-            		String id=ids[i];
-            		
-                    entree.add(this.allongerId(id, this.getLongestIdLength(ids)));
-                    entree.add(dates[i]);
-                    notFoundIds.add(entree);
-                    nfIds.add(ids[i]);
-            	}
-            }
-         } catch (SQLException var12) {
-            var12.printStackTrace();
-         }
-      }
+	    try (Connection conn = Tools.getConnected();
+	         PreparedStatement pstmt = conn.prepareStatement(sql)) {
+	    	
+	    	pstmt.setString(2, date);
 
-      return notFoundIds;
-   }
+	        for (int i = 0; i < ids.length; i++) {
+	            String currentId = ids[i];
+	            if (currentId == null || seenNotFoundIds.contains(currentId)) {
+	                continue;
+	            }
+
+	            pstmt.setString(1, currentId);
+
+	            try (ResultSet rst = pstmt.executeQuery()) {
+	                // If rst.next() is false, no matching record exists
+	                if (!rst.next()) {
+	                    ArrayList<String> entry = new ArrayList<>();
+	                    entry.add(this.allongerId(currentId, longestIdLength));
+	                    entry.add(i < dates.length ? dates[i] : "");
+	                    
+	                    notFoundIds.add(entry);
+	                    seenNotFoundIds.add(currentId);
+	                }
+	            }
+	        }
+	    } catch (SQLException e) {
+	        System.err.println("Database error in verifyIfRegistered: " + e.getMessage());
+	        e.printStackTrace();
+	    }
+
+	    return notFoundIds;
+	}
 
    @FXML
    public void creerNouveauClient() {
@@ -2076,7 +2089,7 @@ public class AppHomeController {
          ++index;
       }
 
-      String filename = Tools.creerDocument(del, "RAPPORTS");
+      String filename = Tools.createDocumentFileName(del, "RAPPORTS");
       this.setMargin(doc, 50.0F);
       doc.saveToFile(filename, FileFormat.Docx_2013);
    }
@@ -2234,7 +2247,7 @@ public class AppHomeController {
 	    }
 
 	    this.addTotalLineToTable(table, this.examTotalDeclare, totalRows + 1, 4);
-	    String filename = Tools.creerDocument(this.main.getPseudo(), "EXAMS_PROOFS");
+	    String filename = Tools.createDocumentFileName(this.main.getPseudo(), "EXAMS_PROOFS");
 	    this.setMargin(doc, 50.0F);
 	    doc.saveToFile(filename, FileFormat.Docx_2013);
 	}
@@ -2400,7 +2413,7 @@ public class AppHomeController {
 	    t3.getCharacterFormat().setFontName("Times New Roman");
 	    t3.getCharacterFormat().setFontSize(12.0F);
 
-	    String filename = Tools.creerDocument(pseudo, "SURGERY_PROOFS");
+	    String filename = Tools.createDocumentFileName(pseudo, "SURGERY_PROOFS");
 	    this.setMargin(doc, 25.0F);
 	    doc.saveToFile(filename, FileFormat.Docx_2013);
 	}

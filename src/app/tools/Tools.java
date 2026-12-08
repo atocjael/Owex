@@ -4,12 +4,16 @@ import java.awt.Component;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Calendar;
 
@@ -17,13 +21,14 @@ import javax.swing.JOptionPane;
 
 import app.ExMain;
 import javafx.animation.PauseTransition;
+import javafx.application.Platform;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
-import javafx.scene.control.Label;
 import javafx.scene.control.Alert.AlertType;
+import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.paint.Color;
 import javafx.stage.Screen;
@@ -39,10 +44,15 @@ public class Tools {
    private static String firstUrl;
    private static String clientId;
    private static String clientIpsPath;
+   private static String creancesFolder;
    public static SimpleBooleanProperty isServer = new SimpleBooleanProperty(true);
 
    public static void setMain(ExMain m) {
       main = m;
+   }
+   
+   public static String getCreancesFolder() {
+	   return creancesFolder;
    }
    
    public static void getServerProperties() {
@@ -58,11 +68,13 @@ public class Tools {
 	            psw = serverInfo[2];
 	            clientId = serverInfo[3];
 	            isServer.set(clientId.equals("1"));
+	            creancesFolder=serverInfo[4];
+	            
 	        } else {
 	            String server = "";
 	            do {
 	                server = JOptionPane.showInputDialog(
-	                    "Give properties: jdbc:mysql://OPHTA180:3306&user&password&pcId"
+	                    "Give properties: jdbc:mysql://OPHTA180:3306&user&password&pcId&sharedFolder"
 	                );
 	            } while (server == null || server.isBlank());
 
@@ -459,29 +471,40 @@ public class Tools {
    }
 
    public static void showEphemereText(String str) {
-      Label label = main.getSmsController().getEphemLabel();
-      label.setWrapText(true);
-      label.setText(str);
-      label.setTextFill(Color.WHITE);
-      Stage stage = new Stage();
-      Scene scene = main.getSmsScene();
-      stage.setScene(scene);
-      stage.initStyle(StageStyle.UNDECORATED);
-      stage.initStyle(StageStyle.TRANSPARENT);
-      Rectangle2D bounds = Screen.getPrimary().getBounds();
-      Double w = bounds.getWidth();
-      Double h = bounds.getHeight();
-      stage.setX(w - 310.0D);
-      stage.setY(h - 180.0D);
-      stage.show();
-      PauseTransition wait = new PauseTransition(Duration.seconds(3.0D));
-      wait.setOnFinished((e) -> {
-         stage.close();
-      });
-      wait.play();
-   }
+	    Platform.runLater(() -> {
+	        Label label = main.getSmsController().getEphemLabel();
+	        label.setWrapText(true);
+	        label.setText(str);
+	        label.setTextFill(Color.WHITE);
 
-   public static String creerDocument(String pseudo, String type) {
+	        Scene scene = main.getSmsScene();
+	        // Detach scene from any previous stage before attaching to a new one
+	        if (scene.getWindow() instanceof Stage oldStage) {
+	            oldStage.close();
+	        }
+	        scene.setFill(Color.TRANSPARENT);
+
+	        Stage stage = new Stage();
+	        stage.initStyle(StageStyle.TRANSPARENT);
+	        stage.setAlwaysOnTop(true);
+	        stage.setScene(scene);
+
+	        Rectangle2D bounds = Screen.getPrimary().getVisualBounds();
+	        stage.setX(bounds.getMaxX() - 310.0);
+	        stage.setY(bounds.getMaxY() - 180.0);
+	        stage.show();
+
+	        PauseTransition wait = new PauseTransition(Duration.seconds(3.0));
+	        wait.setOnFinished(e -> {
+	            stage.close();
+	            stage.setScene(null); // Release scene cleanly for the next toast
+	        });
+	        wait.play();
+	    });
+	}
+
+
+   /*public static String creerDocument(String pseudo, String type) {
       String timeStam = (new SimpleDateFormat("dd-MM-yy")).format(Calendar.getInstance().getTime());
       String dossier = main.getCreancesPath();
       File ventef = new File(dossier + File.separator + type + File.separator + timeStam);
@@ -495,7 +518,39 @@ public class Tools {
       String timeStamp = (new SimpleDateFormat("HH_mm_ss")).format(Calendar.getInstance().getTime());
       String finalPath = path + File.separator + fname + "_" + timeStamp + ".docx";
       return finalPath;
-   }
+   }*/
+   /*public static String createDocumentFileName(String pseudo, String type) {
+	    try {
+	        if (pseudo == null || type == null) {
+	            throw new IllegalArgumentException("Pseudo and type cannot be null.");
+	        }
+
+	        LocalDateTime now = LocalDateTime.now();
+	        String dateFolder = now.format(DateTimeFormatter.ofPattern("dd-MM-yy"));
+	        String timeStamp = now.format(DateTimeFormatter.ofPattern("HH_mm_ss"));
+
+	        // Clean inputs to avoid invalid file path characters
+	        String safeType = type.trim().replaceAll("[^a-zA-Z0-9_-]", "_");
+	        String safePseudo = pseudo.trim().replaceAll("[^a-zA-Z0-9_-]", "_");
+
+	        // Build and create directories safely
+	        Path dirPath = Paths.get(main.getCreancesPath(), safeType, dateFolder);
+	        Files.createDirectories(dirPath);
+
+	        // Build and return final file path
+	        String fileName = String.format("%s_%s_%s.docx", safeType.toLowerCase(), safePseudo, timeStamp);
+	        return dirPath.resolve(fileName).toAbsolutePath().toString();
+
+	    } catch (IOException e) {
+	        System.err.println("Error creating directories: " + e.getMessage());
+	        e.printStackTrace();
+	        return null;
+	    } catch (Exception e) {
+	        System.err.println("Unexpected error generating document path: " + e.getMessage());
+	        e.printStackTrace();
+	        return null;
+	    }
+	}
 
    public static String creerDocument(String pseudo, String type, String nom) {
       String timeStam = (new SimpleDateFormat("dd-MM-yy")).format(Calendar.getInstance().getTime());
@@ -510,7 +565,53 @@ public class Tools {
       String timeStamp = (new SimpleDateFormat("HH_mm_ss")).format(Calendar.getInstance().getTime());
       String finalPath = path + File.separator + fname + "_" + timeStamp + ".docx";
       return finalPath;
-   }
+   }*/
+   
+   public static String createDocumentFileName(String pseudo, String type) {
+	    return createDocumentFileName(pseudo, type, null);
+	}
+
+	// 2. Three-parameter version (shared implementation)
+	public static String createDocumentFileName(String pseudo, String type, String nom) {
+	    try {
+	        if (pseudo == null || type == null) {
+	            throw new IllegalArgumentException("Pseudo and type cannot be null.");
+	        }
+
+	        LocalDateTime now = LocalDateTime.now();
+	        String dateFolder = now.format(DateTimeFormatter.ofPattern("dd-MM-yy"));
+	        String timeStamp = now.format(DateTimeFormatter.ofPattern("HH_mm_ss"));
+
+	        // Clean required inputs
+	        String safeType = type.trim().replaceAll("[^a-zA-Z0-9_-]", "_");
+	        String safePseudo = pseudo.trim().replaceAll("[^a-zA-Z0-9_-]", "_");
+
+	        // Build and create directories safely
+	        Path dirPath = Paths.get(main.getCreancesPath(), safeType, dateFolder);
+	        Files.createDirectories(dirPath);
+
+	        // Build file name with or without 'nom'
+	        String fileName;
+	        if (nom != null && !nom.trim().isEmpty()) {
+	            String safeNom = nom.trim().replaceAll("[^a-zA-Z0-9_-]", "_");
+	            fileName = String.format("%s_%s_%s_%s.docx", safeType.toLowerCase(), safePseudo, safeNom, timeStamp);
+	        } else {
+	            fileName = String.format("%s_%s_%s.docx", safeType.toLowerCase(), safePseudo, timeStamp);
+	        }
+
+	        return dirPath.resolve(fileName).toAbsolutePath().toString();
+
+	    } catch (IOException e) {
+	        System.err.println("Error creating directories: " + e.getMessage());
+	        e.printStackTrace();
+	        return null;
+	    } catch (Exception e) {
+	        System.err.println("Unexpected error generating document path: " + e.getMessage());
+	        e.printStackTrace();
+	        return null;
+	    }
+	}
+   
 
    public static void addNavigation(Node[] nodes) {
 		 for(int i=0; i<nodes.length; i++) {

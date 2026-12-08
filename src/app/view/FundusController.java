@@ -597,7 +597,7 @@ public class FundusController {
     		
     		String[] toReplace= {"@names@","@lastname@", "@age@", "@indication@", "@sexe@", "@eye@"};
     		String[] replaceWith= pinfo.toArray(new String[0]);
-    		filename = Tools.creerDocument(pName.getText().trim()+"_"+lastName.getText().trim()+"_"+pEye.getSelectionModel().getSelectedItem().trim(), "PROTOCOLS");
+    		filename = Tools.createDocumentFileName(pName.getText().trim()+"_"+lastName.getText().trim()+"_"+pEye.getSelectionModel().getSelectedItem().trim(), "PROTOCOLS");
     		
     		Thread th= new Thread(()->{
     			registerPart("","",toReplace, replaceWith, true);
